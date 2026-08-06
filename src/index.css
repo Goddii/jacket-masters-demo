@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ember-400: #ffa14a;
+  --color-ember-500: #ff7a00;
+  --color-ember-600: #ff4e00;
+  --color-ember-700: #e03400;
+
+  --radius-hero: 2rem;
+
+  --shadow-hero-glow:
+    0 40px 90px -28px rgb(255 94 0 / 0.55),
+    0 18px 44px -18px rgb(0 0 0 / 0.4);
+  --shadow-pill: 0 8px 24px -10px rgb(90 30 0 / 0.55);
+
+  --animate-pulse-soft: pulse-soft 6s ease-in-out infinite;
+
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #140c08;
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgb(255 255 255 / 0.28);
+  }
+
+  /* Consistent keyboard focus rings on the bright gradient */
+  :where(button, a, [role='slider']):focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.85);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Sheen + depth overlays that sit above the animated base gradient. The
+     base colour itself is driven per-jacket by HeroSection (a motion.div)
+     so the backdrop re-tints in sync with the jacket swap. The warm amber
+     sheen and rust deepen are intentionally dialled down so they read as
+     lighting on the dark (black/olive/burgundy) backdrop states rather than
+     muddying them. */
+  .hero-deep {
+    background:
+      radial-gradient(120% 110% at 18% -5%, rgb(255 255 255 / 0.26), transparent 52%),
+      radial-gradient(60% 55% at 50% 46%, rgb(255 255 255 / 0.15), transparent 68%),
+      radial-gradient(55% 45% at 90% 8%, rgb(255 205 130 / 0.24), transparent 70%),
+      linear-gradient(120deg, rgb(255 255 255 / 0) 34%, rgb(138 51 0 / 0.3) 100%);
+  }
+
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+  }
+
+  .text-outline {
+    color: rgb(255 255 255 / 0.97);
+  }
+
+  @supports ((-webkit-text-stroke: 1px black)) {
+    .text-outline {
+      color: transparent;
+      -webkit-text-stroke: 1.5px rgb(255 255 255 / 0.97);
+    }
+  }
+}
+
+@utility glass {
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+@utility glass-strong {
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.3);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
