@@ -4,6 +4,9 @@ dist
 *.local
 npm-debug.log*
 
+# Vercel CLI local state
+.vercel
+
 
 /.skills-lock.json
 SKILL.md
