@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Star, Truck } from 'lucide-react';
 import { RiFacebookLine, RiInstagramLine, RiPinterestLine, RiTiktokLine } from 'react-icons/ri';
 
@@ -47,19 +47,16 @@ export default function HeroSection() {
   const settledJacket = jackets[settled];
   const nextJacket = jackets[(settled + 1) % jackets.length];
 
-  // Animated backdrop: four colour stops that re-tint in sync with each jacket swap.
-  const stops = [
-    useMotionValue(jackets[0].gradient[0]),
-    useMotionValue(jackets[0].gradient[1]),
-    useMotionValue(jackets[0].gradient[2]),
-    useMotionValue(jackets[0].gradient[3]),
-  ];
-  const bgGradient = useTransform(stops, (s) => heroGradient(s));
+  // Backdrop re-tint: the previously settled jacket's gradient stays static underneath,
+  // while the incoming jacket's gradient cross-fades in over it with opacity only
+  // (compositor-cheap — no per-frame repaint of interpolated colour stops). Once the
+  // fade lands, the incoming layer is promoted to base so the next swap always fades
+  // in over the correct settled colour.
+  const [baseGradientIndex, setBaseGradientIndex] = useState(0);
 
   useEffect(() => {
-    const anims = jacket.gradient.map((hex, i) => animate(stops[i], hex, COLOR_GRADE));
-    return () => anims.forEach((a) => a.stop());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const t = setTimeout(() => setBaseGradientIndex(index), COLOR_GRADE.duration * 1000);
+    return () => clearTimeout(t);
   }, [index]);
 
   useEffect(() => setSelectedSize(0), [settled]);
@@ -78,13 +75,14 @@ export default function HeroSection() {
   // Centered fade + gentle scale — a calm colour-grade shift, no corner swoop.
   const jacketVariants = isMobile
     ? {
-        enter: { y: 18, scale: 0.88, opacity: 0, filter: 'blur(5px)' },
-        center: { y: 0, scale: 1, opacity: 1, filter: 'blur(0px)', transition: COLOR_GRADE },
+        // No animated filter blur on mobile — `filter` is not compositor-accelerated,
+        // so the mobile cross-fade relies on opacity + scale alone.
+        enter: { y: 18, scale: 0.88, opacity: 0 },
+        center: { y: 0, scale: 1, opacity: 1, transition: COLOR_GRADE },
         exit: {
           y: -8,
           scale: 0.96,
           opacity: 0,
-          filter: 'blur(4px)',
           transition: { duration: 0.5, ease: 'easeIn' },
         },
       }
@@ -104,8 +102,26 @@ export default function HeroSection() {
       className="relative flex min-h-dvh flex-col overflow-hidden bg-[#1a120e]"
       aria-label="Featured jacket"
     >
-      {/* animated base gradient — re-tints to complement the active jacket */}
-      <motion.div aria-hidden="true" className="absolute inset-0 z-0" style={{ background: bgGradient }} />
+      {/* animated base gradient — re-tints to complement the active jacket. Two static
+          layers cross-fade (opacity only) so the backdrop swap never repaints the full
+          viewport per-frame. */}
+      <div aria-hidden="true" className="absolute inset-0 z-0">
+        <div
+          className="absolute inset-0"
+          style={{
+            background: heroGradient(jackets[baseGradientIndex].gradient),
+            willChange: 'opacity',
+          }}
+        />
+        <motion.div
+          key={index}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={COLOR_GRADE}
+          className="absolute inset-0"
+          style={{ background: heroGradient(jacket.gradient), willChange: 'opacity' }}
+        />
+      </div>
 
       {/* static sheen + depth overlays, sitting above the animated base */}
       <div className="hero-deep pointer-events-none absolute inset-0 z-0" aria-hidden="true" />
@@ -208,6 +224,7 @@ export default function HeroSection() {
                   animate="center"
                   exit="exit"
                   className="absolute inset-0"
+                  style={{ willChange: 'opacity, transform' }}
                 >
                   {/* soft glow behind the jacket (still while paused) */}
                   <div className="absolute inset-0 grid place-items-center">

@@ -95,3 +95,29 @@
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
+
+/* --- Mobile performance overrides ---
+   Matches useIsMobile()'s breakpoint (max-width: 1023px) so the CSS reductions
+   apply in exactly the same viewport range as the mobile jacket variants. */
+
+/* `backdrop-filter` is expensive on mobile GPUs, and these glass surfaces sit
+   directly above the backdrop that cross-fades on every jacket swap — a reduced
+   radius keeps the look with a fraction of the resampling cost. */
+@media (max-width: 1023px) {
+  .glass {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .glass-strong {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* Drop the film-grain blend layer — `mix-blend-mode: overlay` forces the
+     compositor to re-blend against the animating backdrop on every frame.
+     Grain at 5% opacity isn't missed on a phone screen. */
+  .noise {
+    display: none;
+  }
+}
