@@ -4,9 +4,11 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, Star, Truck } from 'lucid
 import { RiFacebookLine, RiInstagramLine, RiPinterestLine, RiTiktokLine } from 'react-icons/ri';
 
 import Navbar from './Navbar';
-import { jackets } from '../data/jackets';
 import { useProductTimeline } from '../hooks/useProductTimeline';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useCart } from '../context/CartContext';
+import { useProducts } from '../context/ProductsContext';
+import { formatKes } from '../lib/products';
 
 const BODY_COPY =
   "It's not just about staying warm. It's about stepping outside and instantly feeling confident, comfortable, and completely yourself. Designed to elevate even the simplest outfit, this jacket wraps you in lightweight warmth.";
@@ -28,6 +30,8 @@ function heroGradient([a, b, c, d]) {
 
 export default function HeroSection() {
   const isMobile = useIsMobile();
+  const { products } = useProducts();
+  const total = products.length || 1;
   const {
     index,
     settled,
@@ -35,17 +39,21 @@ export default function HeroSection() {
     playing,
     goNext,
     goPrev,
-  } = useProductTimeline(jackets.length);
+  } = useProductTimeline(total);
 
-  const [bagCount, setBagCount] = useState(0);
+  const { addItem, count } = useCart();
   const [wishlisted, setWishlisted] = useState(false);
   const [selectedSize, setSelectedSize] = useState(0);
   const [toast, setToast] = useState(null);
   const [toastKey, setToastKey] = useState(0);
 
-  const jacket = jackets[index];
-  const settledJacket = jackets[settled];
-  const nextJacket = jackets[(settled + 1) % jackets.length];
+  const jacket = products[index % total];
+  const settledJacket = products[settled % total];
+  const nextJacket = products[(settled + 1) % total];
+  const sizeList = settledJacket.sizes || [];
+  const activeSize = sizeList[Math.min(selectedSize, Math.max(sizeList.length - 1, 0))];
+  const activeStock = Number(settledJacket.stock?.[activeSize] ?? 0);
+  const inStock = Boolean(activeSize) && activeStock > 0;
 
   // Backdrop re-tint: the previously settled jacket's gradient stays static underneath,
   // while the incoming jacket's gradient cross-fades in over it with opacity only
@@ -66,8 +74,8 @@ export default function HeroSection() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const addToBag = (product) => {
-    setBagCount((c) => c + 1);
+  const addToBag = (product, size) => {
+    addItem(product, size);
     setToast(product);
     setToastKey((k) => k + 1);
   };
@@ -109,7 +117,7 @@ export default function HeroSection() {
         <div
           className="absolute inset-0"
           style={{
-            background: heroGradient(jackets[baseGradientIndex].gradient),
+            background: heroGradient(products[baseGradientIndex % total].gradient),
             willChange: 'opacity',
           }}
         />
@@ -136,7 +144,11 @@ export default function HeroSection() {
       </div>
 
       {/* Navbar */}
-      <Navbar bagCount={bagCount} wishlisted={wishlisted} onToggleWishlist={() => setWishlisted((w) => !w)} />
+      <Navbar
+        bagCount={count}
+        wishlisted={wishlisted}
+        onToggleWishlist={() => setWishlisted((w) => !w)}
+      />
 
       <div className="relative z-10 px-5 pb-8 pt-8 md:px-10 md:pb-10 md:pt-6">
         <div className="grid items-center gap-x-4 gap-y-10 lg:grid-cols-12 lg:gap-y-0">
@@ -159,7 +171,7 @@ export default function HeroSection() {
               </button>
               <span className="ml-1 text-[11px] font-semibold tabular-nums tracking-[0.25em] text-white/60">
                 {String(index + 1).padStart(2, '0')}{' '}
-                <span className="text-white/35">/ {String(jackets.length).padStart(2, '0')}</span>
+                <span className="text-white/35">/ {String(total).padStart(2, '0')}</span>
               </span>
             </div>
 
@@ -189,10 +201,11 @@ export default function HeroSection() {
               transition={{ delay: 0.3, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.95 }}
-              onClick={() => addToBag(settledJacket)}
-              className="group mt-7 inline-flex w-fit items-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-[14px] font-bold tracking-wide text-[#2a1402] shadow-pill"
+              onClick={() => inStock && addToBag(settledJacket, activeSize)}
+              disabled={!inStock}
+              className="group mt-7 inline-flex w-fit items-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-[14px] font-bold tracking-wide text-[#2a1402] shadow-pill disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Get the look
+              {inStock ? 'Get the look' : 'Out of stock'}
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
             </motion.button>
 
@@ -337,11 +350,13 @@ export default function HeroSection() {
 
                 <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 lg:justify-end">
                   <span className="text-4xl font-extrabold tracking-tight lg:text-[44px]">
-                    {settledJacket.price}
+                    {formatKes(settledJacket.price)}
                   </span>
-                  <span className="text-base font-medium text-white/55 line-through decoration-white/50">
-                    {settledJacket.compareAt}
-                  </span>
+                  {settledJacket.compareAt ? (
+                    <span className="text-base font-medium text-white/55 line-through decoration-white/50">
+                      {formatKes(settledJacket.compareAt)}
+                    </span>
+                  ) : null}
                 </div>
                 <p className="mt-1.5 text-[11px] font-medium text-white/70">
                   {settledJacket.color} · {settledJacket.name}
@@ -361,22 +376,30 @@ export default function HeroSection() {
                     Choose your size
                   </p>
                   <div className="flex gap-2.5 lg:justify-end">
-                    {settledJacket.sizes.map((size, i) => (
-                      <motion.button
-                        key={`${settled}-${size}`}
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => setSelectedSize(i)}
-                        aria-pressed={i === selectedSize}
-                        className={`grid h-11 w-11 place-items-center rounded-full text-sm font-bold transition-colors duration-300 ${
-                          i === selectedSize
-                            ? 'bg-white text-[#2a1402] shadow-[0_10px_24px_-8px_rgb(90_30_0/0.7)]'
-                            : 'border border-white/35 text-white/90 hover:bg-white/15'
-                        }`}
-                      >
-                        {size}
-                      </motion.button>
-                    ))}
+                    {sizeList.map((size, i) => {
+                      const out = !(Number(settledJacket.stock?.[size]) > 0);
+                      const selected = i === selectedSize;
+                      return (
+                        <motion.button
+                          key={`${settled}-${size}`}
+                          whileHover={out ? undefined : { scale: 1.1 }}
+                          whileTap={out ? undefined : { scale: 0.9 }}
+                          onClick={() => setSelectedSize(i)}
+                          disabled={out}
+                          title={out ? 'Out of stock' : undefined}
+                          aria-pressed={selected}
+                          className={`grid h-11 w-11 place-items-center rounded-full text-sm font-bold transition-colors duration-300 ${
+                            out
+                              ? 'cursor-not-allowed border border-white/15 text-white/30 line-through'
+                              : selected
+                                ? 'bg-white text-[#2a1402] shadow-[0_10px_24px_-8px_rgb(90_30_0/0.7)]'
+                                : 'border border-white/35 text-white/90 hover:bg-white/15'
+                          }`}
+                        >
+                          {size}
+                        </motion.button>
+                      );
+                    })}
                   </div>
                 </div>
 
