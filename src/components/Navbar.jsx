@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Heart, Menu, ShoppingCart, X } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 
-const TABS = ['Puffer Jacket', 'All Products', 'About Us', 'Contact'];
+const TABS = [
+  { label: 'Puffer Jacket', to: '/' },
+  { label: 'All Products', to: '/shop' },
+  { label: 'About Us', to: '/about' },
+  { label: 'Contact', to: '/contact' },
+];
 
 function LogoMark({ className }) {
   return (
@@ -15,21 +21,24 @@ function LogoMark({ className }) {
 }
 
 export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
-  const [active, setActive] = useState(0);
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const activeIndex = TABS.findIndex((t) => t.to === location.pathname);
+  const active = activeIndex >= 0 ? activeIndex : 0;
 
   return (
     <header className="relative z-30 px-5 pt-5 md:px-10 md:pt-7">
       <div className="flex items-center justify-between gap-3">
         {/* Logo */}
-        <a href="#" className="flex shrink-0 items-center gap-2.5" aria-label="Jacket Masters home">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Jacket Masters home">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-white text-[#d94300] shadow-[0_8px_20px_-6px_rgb(90_30_0/0.6)]">
             <LogoMark className="h-5 w-5" />
           </span>
           <span className="hidden text-[12px] font-extrabold tracking-[0.32em] text-white sm:block">
             JACKET&nbsp;MASTERS
           </span>
-        </a>
+        </Link>
 
         {/* Pill nav (desktop) */}
         <nav
@@ -37,9 +46,9 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
           aria-label="Primary"
         >
           {TABS.map((tab, i) => (
-            <button
-              key={tab}
-              onClick={() => setActive(i)}
+            <Link
+              key={tab.label}
+              to={tab.to}
               className={`relative rounded-full px-4 py-2 text-[10.5px] font-bold tracking-[0.16em] transition-colors duration-300 ${
                 i === active ? 'text-[#2a1402]' : 'text-white/80 hover:text-white'
               }`}
@@ -51,14 +60,15 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 />
               )}
-              <span className="relative z-10">{tab.toUpperCase()}</span>
-            </button>
+              <span className="relative z-10">{tab.label.toUpperCase()}</span>
+            </Link>
           ))}
         </nav>
 
         {/* Right icons */}
         <div className="flex shrink-0 items-center gap-2">
-          <button
+          <Link
+            to="/cart"
             aria-label="Shopping bag"
             className="glass relative grid h-11 w-11 place-items-center rounded-full text-white transition-colors duration-300 hover:bg-white/25"
           >
@@ -77,7 +87,7 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
                 </motion.span>
               )}
             </AnimatePresence>
-          </button>
+          </Link>
 
           <motion.button
             whileTap={{ scale: 0.85 }}
@@ -122,18 +132,16 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
             aria-label="Mobile"
           >
             {TABS.map((tab, i) => (
-              <button
-                key={tab}
-                onClick={() => {
-                  setActive(i);
-                  setMenuOpen(false);
-                }}
+              <Link
+                key={tab.label}
+                to={tab.to}
+                onClick={() => setMenuOpen(false)}
                 className={`rounded-xl px-4 py-3 text-left text-xs font-bold tracking-[0.16em] transition-colors ${
                   i === active ? 'bg-white/20 text-white' : 'text-white/75'
                 }`}
               >
-                {tab.toUpperCase()}
-              </button>
+                {tab.label.toUpperCase()}
+              </Link>
             ))}
           </motion.nav>
         )}
