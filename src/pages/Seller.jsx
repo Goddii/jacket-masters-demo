@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   BarChart3,
-  Clock,
   LogOut,
   Package,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   ShoppingBag,
-  TrendingUp,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
@@ -84,15 +84,38 @@ function compressImage(file) {
 }
 
 const inputClass =
-  'w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm text-white placeholder-white/40 outline-none transition focus:border-white/50 focus:bg-white/15';
+  'w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/35 outline-none transition focus:border-white/40 focus:bg-white/10';
 const labelClass =
-  'mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.24em] text-white/60';
+  'mb-1.5 block text-xs font-medium text-white/60';
 
 function statusClass(status) {
-  if (status === 'paid') return 'bg-emerald-400/20 text-emerald-200';
-  if (status === 'pending') return 'bg-amber-400/20 text-amber-200';
-  return 'bg-red-400/20 text-red-200';
+  if (status === 'paid' || status === 'delivered')
+    return 'bg-emerald-400/15 text-emerald-200';
+  if (status === 'processing' || status === 'shipped')
+    return 'bg-sky-400/15 text-sky-200';
+  if (status === 'pending') return 'bg-amber-400/15 text-amber-200';
+  if (status === 'cancelled' || status === 'failed')
+    return 'bg-red-400/15 text-red-200';
+  return 'bg-white/10 text-white/70';
 }
+
+const ORDER_STATUSES = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'processing', label: 'Processing' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+  { key: 'cancelled', label: 'Cancelled' },
+  { key: 'failed', label: 'Failed' },
+];
+
+const NEXT_STATUS = {
+  pending: 'processing',
+  paid: 'processing',
+  processing: 'shipped',
+  shipped: 'delivered',
+};
 
 export default function Seller() {
   const [checking, setChecking] = useState(true);
@@ -108,7 +131,15 @@ export default function Seller() {
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const [form, setForm] = useState(emptyForm);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [updatingOrder, setUpdatingOrder] = useState(null);
+  const [expandedOrder, setExpandedOrder] = useState(null);
+
+  const [form, setForm] = useState(emptyForm());
   const [editingId, setEditingId] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -140,6 +171,32 @@ export default function Seller() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const loadOrders = useCallback(async (status = 'all') => {
+    setOrdersLoading(true);
+    setOrdersError('');
+    try {
+      const url =
+        status && status !== 'all'
+          ? `/api/seller/orders?status=${encodeURIComponent(status)}`
+          : '/api/seller/orders';
+      const res = await fetch(url);
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setAuthed(false);
+        return;
+      }
+      if (!res.ok || !data.ok) {
+        setOrdersError(data.error || 'Could not load orders.');
+        return;
+      }
+      setOrders(data.orders || []);
+    } catch {
+      setOrdersError('Could not reach the server. Try again.');
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -163,6 +220,10 @@ export default function Seller() {
   useEffect(() => {
     if (authed) loadDashboard();
   }, [authed, loadDashboard]);
+
+  useEffect(() => {
+    if (authed && tab === 'orders') loadOrders(orderFilter);
+  }, [authed, tab, orderFilter, loadOrders]);
 
   const submitLogin = async (e) => {
     e.preventDefault();
@@ -197,6 +258,7 @@ export default function Seller() {
     }
     setAuthed(false);
     setOverview(null);
+    setOrders([]);
     setTab('overview');
   };
 
@@ -316,6 +378,29 @@ export default function Seller() {
     }
   };
 
+  const updateOrderStatus = async (orderRef, status) => {
+    setUpdatingOrder(orderRef);
+    try {
+      const res = await fetch('/api/seller/orders', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderRef, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setOrdersError(data.error || 'Could not update the order.');
+        return;
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.orderRef === orderRef ? data.order : o)),
+      );
+    } catch {
+      setOrdersError('Could not reach the server. Try again.');
+    } finally {
+      setUpdatingOrder(null);
+    }
+  };
+
   if (checking) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#1a120e] text-white">
@@ -349,14 +434,11 @@ export default function Seller() {
           onSubmit={submitLogin}
           className="glass-strong relative z-20 w-full max-w-md rounded-3xl p-8"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-white/60">
-            Jacket Masters
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
+          <h1 className="text-3xl font-extrabold tracking-tight">
             Seller login
           </h1>
-          <p className="mt-2 text-xs text-white/65">
-            Log in to add stock, update prices and see your sales.
+          <p className="mt-2 text-sm text-white/65">
+            Log in to update stock, manage orders and see your sales.
           </p>
 
           <div className="mt-6 flex flex-col gap-4">
@@ -391,7 +473,7 @@ export default function Seller() {
           {loginError && (
             <p
               role="alert"
-              className="mt-4 rounded-2xl border border-red-300/30 bg-red-400/10 p-3 text-xs text-red-200"
+              className="mt-4 rounded-2xl border border-red-300/30 bg-red-400/10 p-3 text-sm text-red-200"
             >
               {loginError}
             </p>
@@ -400,14 +482,14 @@ export default function Seller() {
           <button
             type="submit"
             disabled={loggingIn}
-            className="mt-6 w-full rounded-full bg-white py-3.5 text-sm font-bold text-[#2a1402] transition hover:scale-[1.02] disabled:opacity-60"
+            className="mt-6 w-full rounded-full bg-white py-3.5 text-sm font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97] disabled:opacity-60"
           >
             {loggingIn ? 'Logging in...' : 'Log in'}
           </button>
 
           <Link
             to="/"
-            className="mt-4 block text-center text-xs font-semibold text-white/60 transition hover:text-white"
+            className="mt-4 block text-center text-sm font-medium text-white/60 transition hover:text-white"
           >
             Back to the store
           </Link>
@@ -416,7 +498,7 @@ export default function Seller() {
     );
   }
 
-  /* ---------- Dashboard ---------- */
+  /* ---------- Dashboard data ---------- */
   const stats = overview?.stats || {
     revenue: 0,
     paidOrders: 0,
@@ -431,19 +513,9 @@ export default function Seller() {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const statCards = [
-    {
-      label: 'Total sales',
-      value: formatKes(stats.revenue),
-      Icon: TrendingUp,
-    },
-    { label: 'Paid orders', value: stats.paidOrders, Icon: ShoppingBag },
-    { label: 'Jackets sold', value: stats.unitsSold, Icon: Package },
-    { label: 'Pending payments', value: stats.pendingOrders, Icon: Clock },
-  ];
-
   const tabs = [
     { key: 'overview', label: 'Overview', Icon: BarChart3 },
+    { key: 'orders', label: 'Orders', Icon: ShoppingBag },
     { key: 'products', label: 'Products & stock', Icon: Package },
     {
       key: 'form',
@@ -452,8 +524,18 @@ export default function Seller() {
     },
   ];
 
+  const filteredOrders = orders.filter((o) => {
+    if (!orderQuery.trim()) return true;
+    const q = orderQuery.toLowerCase();
+    return (
+      o.orderRef.toLowerCase().includes(q) ||
+      (o.customerName || '').toLowerCase().includes(q) ||
+      (o.phone || '').includes(q)
+    );
+  });
+
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-[#1a120e] px-5 py-8 text-white md:px-10">
+    <div className="relative min-h-dvh overflow-hidden bg-[#1a120e] text-white">
       <div
         aria-hidden="true"
         className="absolute inset-0 z-0"
@@ -471,30 +553,27 @@ export default function Seller() {
         aria-hidden="true"
       />
 
-      <div className="relative z-20 mx-auto max-w-6xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+      <div className="relative z-20 mx-auto max-w-6xl px-5 py-8 md:px-10">
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-white/60">
-              Jacket Masters
-            </p>
-            <h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Seller Dashboard
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Seller dashboard
             </h1>
-            <p className="mt-1 text-xs text-white/60">
+            <p className="mt-1 text-sm text-white/60">
               Signed in as {sellerEmail}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <Link
               to="/"
-              className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold"
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               View store
             </Link>
             <button
               onClick={logout}
-              className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold"
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10"
             >
               <LogOut className="h-3.5 w-3.5" />
               Log out
@@ -502,7 +581,7 @@ export default function Seller() {
           </div>
         </header>
 
-        <div className="mb-6 flex flex-wrap items-center gap-2">
+        <div className="mb-8 flex flex-wrap items-center gap-1 border-b border-white/10">
           {tabs.map(({ key, label, Icon }) => (
             <button
               key={key}
@@ -512,23 +591,26 @@ export default function Seller() {
                 if (key === 'form' && !editingId) setForm(emptyForm());
                 setTab(key);
               }}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
                 tab === key
-                  ? 'bg-white text-[#2a1402]'
-                  : 'glass text-white/80 hover:bg-white/20'
+                  ? 'border-white text-white'
+                  : 'border-transparent text-white/55 hover:text-white/85'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4" />
               {label}
             </button>
           ))}
           <button
-            onClick={loadDashboard}
-            disabled={loadingData}
-            className="glass ml-auto inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50"
+            onClick={() => {
+              if (tab === 'orders') loadOrders(orderFilter);
+              else loadDashboard();
+            }}
+            disabled={loadingData || ordersLoading}
+            className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 disabled:opacity-50"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingData ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 ${loadingData || ordersLoading ? 'animate-spin' : ''}`}
             />
             Refresh
           </button>
@@ -537,7 +619,7 @@ export default function Seller() {
         {dataError && (
           <p
             role="alert"
-            className="mb-6 rounded-2xl border border-red-300/30 bg-red-400/10 p-4 text-xs text-red-200"
+            className="mb-6 rounded-2xl border border-red-300/30 bg-red-400/10 p-4 text-sm text-red-200"
           >
             {dataError}
           </p>
@@ -545,73 +627,74 @@ export default function Seller() {
 
         {/* ---------- Overview ---------- */}
         {tab === 'overview' && (
-          <div className="flex flex-col gap-8">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {statCards.map(({ label, value, Icon }) => (
-                <div key={label} className="glass-strong rounded-3xl p-5">
-                  <div className="flex items-center gap-2 text-white/60">
-                    <Icon className="h-4 w-4" />
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em]">
-                      {label}
-                    </span>
+          <div className="flex flex-col gap-10">
+            <section aria-label="Sales summary">
+              <div className="grid grid-cols-2 divide-x divide-white/10 border-y border-white/10 sm:grid-cols-4">
+                {[
+                  { label: 'Total sales', value: formatKes(stats.revenue) },
+                  { label: 'Paid orders', value: stats.paidOrders },
+                  { label: 'Jackets sold', value: stats.unitsSold },
+                  { label: 'Pending payments', value: stats.pendingOrders },
+                ].map((s, i) => (
+                  <div key={s.label} className="px-4 py-6 sm:px-6">
+                    <p className="text-3xl font-extrabold tabular-nums tracking-tight sm:text-4xl">
+                      {s.value}
+                    </p>
+                    <p className="mt-2 text-sm text-white/60">{s.label}</p>
                   </div>
-                  <p className="mt-3 text-2xl font-extrabold">{value}</p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </section>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="glass-strong rounded-3xl p-6">
-                <h2 className="text-lg font-extrabold">Top products</h2>
+            <div className="grid gap-10 lg:grid-cols-2">
+              <section>
+                <h2 className="text-lg font-bold">Top products</h2>
                 {topProducts.length === 0 ? (
-                  <p className="mt-3 text-sm text-white/60">
-                    No paid sales yet. Top products will show here after the
-                    first M-Pesa payment.
+                  <p className="mt-4 text-sm text-white/60">
+                    No paid sales yet. Top products appear here after the first
+                    M-Pesa payment.
                   </p>
                 ) : (
-                  <ul className="mt-4 flex flex-col gap-3">
+                  <ul className="mt-4 divide-y divide-white/10 border-y border-white/10">
                     {topProducts.map((p, i) => (
                       <li
                         key={p.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 p-3"
+                        className="flex items-center justify-between gap-3 py-3"
                       >
                         <div className="flex items-center gap-3">
-                          <span className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-xs font-bold">
+                          <span className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-xs font-bold tabular-nums">
                             {i + 1}
                           </span>
                           <div>
-                            <p className="text-sm font-bold">{p.name}</p>
-                            <p className="text-[11px] text-white/55">
+                            <p className="text-sm font-semibold">{p.name}</p>
+                            <p className="text-xs text-white/55">
                               {p.units} sold
                             </p>
                           </div>
                         </div>
-                        <span className="text-sm font-extrabold">
+                        <span className="text-sm font-bold tabular-nums">
                           {formatKes(p.revenue)}
                         </span>
                       </li>
                     ))}
                   </ul>
                 )}
-              </div>
+              </section>
 
-              <div className="glass-strong rounded-3xl p-6">
-                <h2 className="text-lg font-extrabold">Recent orders</h2>
+              <section>
+                <h2 className="text-lg font-bold">Recent orders</h2>
                 {recentOrders.length === 0 ? (
-                  <p className="mt-3 text-sm text-white/60">
-                    No orders yet. New orders from checkout will show here.
+                  <p className="mt-4 text-sm text-white/60">
+                    No orders yet. New orders from checkout show here.
                   </p>
                 ) : (
-                  <ul className="mt-4 flex flex-col gap-3">
+                  <ul className="mt-4 divide-y divide-white/10 border-y border-white/10">
                     {recentOrders.map((o) => (
-                      <li
-                        key={o.orderRef}
-                        className="rounded-2xl bg-white/5 p-3 text-xs"
-                      >
+                      <li key={o.orderRef} className="py-3 text-sm">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold">{o.orderRef}</span>
+                          <span className="font-semibold">{o.orderRef}</span>
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusClass(
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass(
                               o.status,
                             )}`}
                           >
@@ -621,26 +704,25 @@ export default function Seller() {
                         <p className="mt-1 text-white/70">
                           {o.customerName || 'Customer'} · {o.phone}
                         </p>
-                        <p className="mt-1 text-white/55">
+                        <p className="mt-1 text-xs text-white/55">
                           {o.items
                             .map(
-                              (it) =>
-                                `${it.name} (${it.size}) x${it.quantity}`,
+                              (it) => `${it.name} (${it.size}) x${it.quantity}`,
                             )
                             .join(', ')}
                         </p>
-                        <div className="mt-2 flex items-center justify-between text-white/70">
+                        <div className="mt-2 flex items-center justify-between text-xs text-white/60">
                           <span>
                             {o.createdAt
                               ? new Date(o.createdAt).toLocaleString()
                               : ''}
                           </span>
-                          <span className="font-extrabold text-white">
+                          <span className="font-bold text-white tabular-nums">
                             {formatKes(o.total)}
                           </span>
                         </div>
                         {o.mpesaReceipt && (
-                          <p className="mt-1 text-[11px] text-emerald-200/80">
+                          <p className="mt-1 text-xs text-emerald-200/80">
                             M-Pesa receipt: {o.mpesaReceipt}
                           </p>
                         )}
@@ -648,36 +730,221 @@ export default function Seller() {
                     ))}
                   </ul>
                 )}
-              </div>
+              </section>
             </div>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 border-t border-white/10 pt-6">
               <button
                 onClick={startNew}
-                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#2a1402]"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97]"
               >
                 <Plus className="h-4 w-4" />
                 Add new stock
               </button>
               <button
                 onClick={() => setTab('products')}
-                className="glass inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-sm font-medium text-white/80 transition hover:bg-white/10"
               >
                 <Package className="h-4 w-4" />
-                Review prices & stock
+                Review prices and stock
+              </button>
+              <button
+                onClick={() => setTab('orders')}
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-sm font-medium text-white/80 transition hover:bg-white/10"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                Manage orders
               </button>
             </div>
           </div>
         )}
 
+        {/* ---------- Orders ---------- */}
+        {tab === 'orders' && (
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap gap-1">
+                {ORDER_STATUSES.map((s) => (
+                  <button
+                    key={s.key}
+                    onClick={() => setOrderFilter(s.key)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      orderFilter === s.key
+                        ? 'bg-white text-[#2a1402]'
+                        : 'border border-white/15 text-white/70 hover:bg-white/10'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative ml-auto">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                <input
+                  value={orderQuery}
+                  onChange={(e) => setOrderQuery(e.target.value)}
+                  placeholder="Search ref, name or phone"
+                  className="w-64 rounded-full border border-white/15 bg-white/5 py-2 pl-9 pr-4 text-sm text-white placeholder-white/35 outline-none transition focus:border-white/40 focus:bg-white/10"
+                />
+              </div>
+            </div>
+
+            {ordersError && (
+              <p
+                role="alert"
+                className="rounded-2xl border border-red-300/30 bg-red-400/10 p-4 text-sm text-red-200"
+              >
+                {ordersError}
+              </p>
+            )}
+
+            {ordersLoading ? (
+              <p className="text-sm text-white/60">Loading orders...</p>
+            ) : filteredOrders.length === 0 ? (
+              <p className="text-sm text-white/60">
+                No orders found for this filter.
+              </p>
+            ) : (
+              <ul className="divide-y divide-white/10 border-y border-white/10">
+                {filteredOrders.map((o) => {
+                  const next = NEXT_STATUS[o.status];
+                  const expanded = expandedOrder === o.orderRef;
+                  return (
+                    <li key={o.orderRef} className="py-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          onClick={() =>
+                            setExpandedOrder(expanded ? null : o.orderRef)
+                          }
+                          className="flex min-w-0 flex-1 flex-col text-left"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{o.orderRef}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass(
+                                o.status,
+                              )}`}
+                            >
+                              {o.status}
+                            </span>
+                          </div>
+                          <span className="mt-1 text-sm text-white/70">
+                            {o.customerName || 'Customer'} · {o.phone}
+                          </span>
+                          <span className="text-xs text-white/55">
+                            {o.createdAt
+                              ? new Date(o.createdAt).toLocaleString()
+                              : ''}
+                          </span>
+                        </button>
+                        <span className="text-sm font-bold tabular-nums">
+                          {formatKes(o.total)}
+                        </span>
+                        {next && (
+                          <button
+                            onClick={() => updateOrderStatus(o.orderRef, next)}
+                            disabled={updatingOrder === o.orderRef}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97] disabled:opacity-60"
+                          >
+                            {updatingOrder === o.orderRef ? (
+                              'Updating...'
+                            ) : (
+                              <>
+                                <Truck className="h-3.5 w-3.5" />
+                                Mark {next}
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {o.status !== 'cancelled' &&
+                          o.status !== 'delivered' &&
+                          o.status !== 'failed' && (
+                            <button
+                              onClick={() =>
+                                updateOrderStatus(o.orderRef, 'cancelled')
+                              }
+                              disabled={updatingOrder === o.orderRef}
+                              className="rounded-full border border-red-300/30 px-3 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-400/10 disabled:opacity-60"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                      </div>
+
+                      {expanded && (
+                        <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <p className="text-xs text-white/55">Customer</p>
+                              <p className="mt-0.5 font-medium">
+                                {o.customerName || 'Customer'}
+                              </p>
+                              <p className="text-xs text-white/60">{o.phone}</p>
+                              {o.email && (
+                                <p className="text-xs text-white/60">{o.email}</p>
+                              )}
+                            </div>
+                            <div>
+                              <p className="text-xs text-white/55">Delivery</p>
+                              <p className="mt-0.5 font-medium">
+                                {o.address || 'Pickup'}
+                              </p>
+                              {o.city && (
+                                <p className="text-xs text-white/60">{o.city}</p>
+                              )}
+                              {o.notes && (
+                                <p className="mt-1 text-xs text-white/60">
+                                  Notes: {o.notes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="mt-4">
+                            <p className="text-xs text-white/55">Items</p>
+                            <ul className="mt-1 divide-y divide-white/10">
+                              {o.items.map((it, i) => (
+                                <li
+                                  key={i}
+                                  className="flex items-center justify-between py-2"
+                                >
+                                  <span>
+                                    {it.name} ({it.size}) × {it.quantity}
+                                  </span>
+                                  <span className="tabular-nums text-white/70">
+                                    {formatKes(it.price * it.quantity)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          {o.mpesaReceipt && (
+                            <p className="mt-3 text-xs text-emerald-200/80">
+                              M-Pesa receipt: {o.mpesaReceipt}
+                            </p>
+                          )}
+                          {o.resultCode && o.resultCode !== '0' && (
+                            <p className="mt-1 text-xs text-red-200/80">
+                              Result code: {o.resultCode}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
         {/* ---------- Products ---------- */}
         {tab === 'products' && (
-          <div className="glass-strong rounded-3xl p-6">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-extrabold">Products & stock</h2>
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <h2 className="text-lg font-bold">Products and stock</h2>
               <button
                 onClick={startNew}
-                className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#2a1402]"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add product
@@ -685,7 +952,7 @@ export default function Seller() {
             </div>
 
             {savedMsg && (
-              <p className="mb-4 rounded-2xl border border-emerald-300/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">
+              <p className="rounded-2xl border border-emerald-300/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">
                 {savedMsg}
               </p>
             )}
@@ -693,11 +960,11 @@ export default function Seller() {
             {products.length === 0 ? (
               <p className="text-sm text-white/60">No products yet.</p>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="divide-y divide-white/10 border-y border-white/10">
                 {products.map((p) => (
                   <li
                     key={p.id}
-                    className="flex flex-wrap items-center gap-4 rounded-2xl bg-white/5 p-4"
+                    className="flex flex-wrap items-center gap-4 py-4"
                   >
                     <img
                       src={p.image}
@@ -705,24 +972,24 @@ export default function Seller() {
                       className="h-16 w-16 rounded-xl bg-black/20 object-contain"
                     />
                     <div className="min-w-[160px] flex-1">
-                      <p className="text-sm font-bold">{p.name}</p>
-                      <p className="text-[11px] text-white/55">
-                        {p.color} · ID: {p.id}
+                      <p className="text-sm font-semibold">{p.name}</p>
+                      <p className="text-xs text-white/55">
+                        {p.color} · {p.id}
                       </p>
-                      <p className="mt-1 text-sm font-extrabold">
+                      <p className="mt-1 text-sm font-bold tabular-nums">
                         {formatKes(p.price)}
                         {p.compareAt ? (
-                          <span className="ml-2 text-[11px] font-medium text-white/45 line-through">
+                          <span className="ml-2 text-xs font-medium text-white/40 line-through tabular-nums">
                             {formatKes(p.compareAt)}
                           </span>
                         ) : null}
                       </p>
                     </div>
-                    <div className="text-[11px] text-white/70">
+                    <div className="flex flex-wrap gap-1.5 text-xs text-white/70">
                       {p.sizes.map((s) => (
                         <span
                           key={s}
-                          className={`mr-1.5 inline-flex items-center gap-1 rounded-full px-2 py-1 ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${
                             Number(p.stock?.[s]) > 0
                               ? 'bg-white/10'
                               : 'bg-red-400/15 text-red-200'
@@ -734,7 +1001,7 @@ export default function Seller() {
                     </div>
                     <button
                       onClick={() => startEdit(p)}
-                      className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/10"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
@@ -750,26 +1017,26 @@ export default function Seller() {
         {tab === 'form' && (
           <form
             onSubmit={saveProduct}
-            className="glass-strong rounded-3xl p-6 sm:p-8"
+            className="rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8"
           >
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <h2 className="text-lg font-extrabold">
+            <div className="mb-6 flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <h2 className="text-lg font-bold">
                 {editingId ? `Edit ${editingId}` : 'Add new product'}
               </h2>
               <button
                 type="button"
                 onClick={() => setTab(editingId ? 'products' : 'overview')}
-                className="glass grid h-9 w-9 place-items-center rounded-full"
+                className="grid h-9 w-9 place-items-center rounded-full border border-white/15 text-white/70 transition hover:bg-white/10"
                 aria-label="Close form"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-8 lg:grid-cols-2">
               <div className="flex flex-col gap-4">
                 <div>
-                  <label className={labelClass}>Product name *</label>
+                  <label className={labelClass}>Product name</label>
                   <input
                     value={form.name}
                     onChange={(e) =>
@@ -779,7 +1046,7 @@ export default function Seller() {
                     className={inputClass}
                   />
                   {editingId && (
-                    <p className="mt-1 text-[11px] text-white/45">
+                    <p className="mt-1 text-xs text-white/45">
                       Product ID: {editingId}
                     </p>
                   )}
@@ -812,7 +1079,7 @@ export default function Seller() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Price in KSh *</label>
+                    <label className={labelClass}>Price in KSh</label>
                     <input
                       type="number"
                       min="1"
@@ -842,9 +1109,7 @@ export default function Seller() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Sizes * (separate with commas)
-                  </label>
+                  <label className={labelClass}>Sizes (separate with commas)</label>
                   <input
                     value={form.sizes}
                     onChange={(e) => handleSizesChange(e.target.value)}
@@ -855,11 +1120,11 @@ export default function Seller() {
 
                 {sizeList.length > 0 && (
                   <div>
-                    <label className={labelClass}>Stock for each size *</label>
+                    <label className={labelClass}>Stock for each size</label>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       {sizeList.map((size) => (
                         <div key={size}>
-                          <span className="mb-1 block text-[11px] text-white/60">
+                          <span className="mb-1 block text-xs text-white/60">
                             Size {size}
                           </span>
                           <input
@@ -924,8 +1189,8 @@ export default function Seller() {
 
               <div className="flex flex-col gap-5">
                 <div>
-                  <label className={labelClass}>Product image *</label>
-                  <div className="flex flex-col gap-3 rounded-2xl border border-white/15 bg-white/5 p-4">
+                  <label className={labelClass}>Product image</label>
+                  <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
                     {form.image ? (
                       <img
                         src={form.image}
@@ -933,11 +1198,11 @@ export default function Seller() {
                         className="h-48 w-full rounded-xl bg-black/20 object-contain"
                       />
                     ) : (
-                      <div className="grid h-48 w-full place-items-center rounded-xl bg-black/20 text-xs text-white/40">
+                      <div className="grid h-48 w-full place-items-center rounded-xl bg-black/20 text-sm text-white/40">
                         No image yet
                       </div>
                     )}
-                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-[#2a1402]">
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97]">
                       <Upload className="h-3.5 w-3.5" />
                       {uploading
                         ? 'Uploading to Cloudinary...'
@@ -952,14 +1217,14 @@ export default function Seller() {
                         className="hidden"
                       />
                     </label>
-                    <p className="text-[11px] text-white/50">
+                    <p className="text-xs text-white/50">
                       PNG, JPG or WebP. The image is resized and uploaded to
                       Cloudinary.
                     </p>
                     {uploadError && (
                       <p
                         role="alert"
-                        className="rounded-xl border border-red-300/30 bg-red-400/10 p-3 text-xs text-red-200"
+                        className="rounded-xl border border-red-300/30 bg-red-400/10 p-3 text-sm text-red-200"
                       >
                         {uploadError}
                       </p>
@@ -982,15 +1247,15 @@ export default function Seller() {
                               return { ...f, gradient };
                             })
                           }
-                          className="h-10 w-full cursor-pointer rounded-lg border border-white/20 bg-transparent"
+                          className="h-10 w-full cursor-pointer rounded-lg border border-white/15 bg-transparent"
                         />
-                        <span className="text-center text-[10px] text-white/45">
+                        <span className="text-center text-xs text-white/45">
                           Colour {i + 1}
                         </span>
                       </label>
                     ))}
                   </div>
-                  <p className="mt-1 text-[11px] text-white/50">
+                  <p className="mt-1 text-xs text-white/50">
                     These colours make the backdrop behind the jacket.
                   </p>
                 </div>
@@ -1000,17 +1265,17 @@ export default function Seller() {
             {formError && (
               <p
                 role="alert"
-                className="mt-5 rounded-2xl border border-red-300/30 bg-red-400/10 p-4 text-xs text-red-200"
+                className="mt-5 rounded-2xl border border-red-300/30 bg-red-400/10 p-4 text-sm text-red-200"
               >
                 {formError}
               </p>
             )}
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-white/10 pt-6">
               <button
                 type="submit"
                 disabled={saving || uploading}
-                className="rounded-full bg-white px-6 py-3 text-sm font-bold text-[#2a1402] transition hover:scale-[1.02] disabled:opacity-60"
+                className="rounded-full bg-white px-6 py-3 text-sm font-bold text-[#2a1402] transition-transform duration-160 ease-out active:scale-[0.97] disabled:opacity-60"
               >
                 {saving
                   ? 'Saving...'
@@ -1021,7 +1286,7 @@ export default function Seller() {
               <button
                 type="button"
                 onClick={() => setTab(editingId ? 'products' : 'overview')}
-                className="glass rounded-full px-6 py-3 text-sm font-bold"
+                className="rounded-full border border-white/15 px-6 py-3 text-sm font-medium text-white/80 transition hover:bg-white/10"
               >
                 Cancel
               </button>

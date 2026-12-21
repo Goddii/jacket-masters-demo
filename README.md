@@ -68,4 +68,3 @@ npm run preview
 - This is a demo store. Contact details, delivery times, and stats are sample data.
 - Payments are simulated. No real money is charged.
 - The Kenya delivery map uses real country and lake outlines from Natural Earth data.
-EOF
