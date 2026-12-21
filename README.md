@@ -62,6 +62,7 @@ npm run preview
 | `/seller` | Seller dashboard |
 | `/about` | About |
 | `/contact` | Contact |
+| `/seller` | Seller dashboard (login required) |
 
 ## Notes
 
