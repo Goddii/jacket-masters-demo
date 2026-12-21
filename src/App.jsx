@@ -9,7 +9,8 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import OrderSuccess from './pages/OrderSuccess';
 import Seller from './pages/Seller';
-import Placeholder from './pages/Placeholder';
+import About from './pages/About';
+import Contact from './pages/Contact';
 
 export default function App() {
   return (
@@ -25,24 +26,8 @@ export default function App() {
               <Route path="/checkout" element={<Checkout />} />
               <Route path="/order-success" element={<OrderSuccess />} />
               <Route path="/seller" element={<Seller />} />
-              <Route
-                path="/about"
-                element={
-                  <Placeholder
-                    title="About Us"
-                    body="Jacket Masters — premium puffer jackets from Nairobi, Kenya. Made to be seen."
-                  />
-                }
-              />
-              <Route
-                path="/contact"
-                element={
-                  <Placeholder
-                    title="Contact"
-                    body="Reach us for orders, sizing help, and delivery questions."
-                  />
-                }
-              />
+              <Route path="/about" element={<About />} />
+              <Route path="/contact" element={<Contact />} />
             </Routes>
           </BrowserRouter>
         </CartProvider>

@@ -10,6 +10,8 @@ const TABS = [
   { label: 'Contact', to: '/contact' },
 ];
 
+const EASE = [0.22, 1, 0.36, 1];
+
 function LogoMark({ className }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -28,51 +30,54 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
   const active = activeIndex >= 0 ? activeIndex : 0;
 
   return (
-    <header className="relative z-30 px-5 pt-5 md:px-10 md:pt-7">
-      <div className="flex items-center justify-between gap-3">
-        {/* Logo */}
-        <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Jacket Masters home">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-white text-[#d94300] shadow-[0_8px_20px_-6px_rgb(90_30_0/0.6)]">
-            <LogoMark className="h-5 w-5" />
+    <header className="relative z-30 px-4 pt-4 md:px-10 md:pt-6">
+      {/* One glass rail holds the whole menu: brand, links, actions. */}
+      <div className="glass-nav flex h-14 items-center gap-2 rounded-full pl-2 pr-1.5 md:h-16 md:pl-2.5 md:pr-2">
+        {/* Brand */}
+        <Link
+          to="/"
+          className="group flex shrink-0 items-center gap-2.5 rounded-full pr-2"
+          aria-label="Jacket Masters home"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-white text-[#d94300] shadow-[inset_0_-2px_5px_rgb(170_55_0/0.28),0_6px_14px_-6px_rgb(0_0_0/0.55)] transition-transform duration-300 group-hover:scale-[1.04] group-active:scale-95">
+            <LogoMark className="h-[18px] w-[18px]" />
           </span>
-          <span className="hidden text-[12px] font-extrabold tracking-[0.32em] text-white sm:block">
-            JACKET&nbsp;MASTERS
+          <span className="hidden text-[13px] font-semibold tracking-[-0.005em] text-white sm:block">
+            Jacket Masters
           </span>
         </Link>
 
-        {/* Pill nav (desktop) */}
-        <nav
-          className="hidden items-center gap-1 rounded-full border border-white/20 bg-white/10 p-1.5 backdrop-blur-md lg:flex"
-          aria-label="Primary"
-        >
+        {/* Desktop links: no nested glass pill. The active link sits on a soft inner chip. */}
+        <nav className="mx-auto hidden h-full items-center gap-0.5 lg:flex" aria-label="Primary">
           {TABS.map((tab, i) => (
             <Link
               key={tab.label}
               to={tab.to}
-              className={`relative rounded-full px-4 py-2 text-[10.5px] font-bold tracking-[0.16em] transition-colors duration-300 ${
-                i === active ? 'text-[#2a1402]' : 'text-white/80 hover:text-white'
+              aria-current={i === active ? 'page' : undefined}
+              className={`relative flex h-10 items-center rounded-full px-4 text-[13.5px] font-medium tracking-[-0.01em] transition-colors duration-200 ${
+                i === active ? 'text-white' : 'text-white/65 hover:text-white'
               }`}
             >
               {i === active && (
                 <motion.span
-                  layoutId="nav-pill"
-                  className="absolute inset-0 rounded-full bg-white shadow-sm"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  layoutId="nav-active"
+                  className="absolute inset-0 rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(255_255_255/0.1)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
                 />
               )}
-              <span className="relative z-10">{tab.label.toUpperCase()}</span>
+              <span className="relative z-10">{tab.label}</span>
             </Link>
           ))}
         </nav>
 
-        {/* Right icons */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Actions: bare icon targets, no glass bubbles. */}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:ml-0">
           <Link
             to="/cart"
             aria-label="Shopping bag"
-            className="glass relative grid h-11 w-11 place-items-center rounded-full text-white transition-colors duration-300 hover:bg-white/25"
+            className="relative grid h-10 w-10 place-items-center rounded-full text-white/80 transition duration-200 hover:bg-white/10 hover:text-white active:scale-90"
           >
-            <ShoppingCart className="h-[17px] w-[17px]" />
+            <ShoppingCart className="h-[18px] w-[18px]" strokeWidth={1.8} />
             <AnimatePresence>
               {bagCount > 0 && (
                 <motion.span
@@ -80,8 +85,8 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   exit={{ scale: 0 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                  className="absolute -right-0.5 -top-0.5 grid h-4.5 w-4.5 place-items-center rounded-full bg-white text-[10px] font-extrabold text-[#d94300] shadow"
+                  transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                  className="absolute right-0.5 top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-white px-1 text-[10px] font-bold tabular-nums leading-none text-[#c23a00] shadow-sm"
                 >
                   {bagCount}
                 </motion.span>
@@ -90,21 +95,24 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
           </Link>
 
           <motion.button
-            whileTap={{ scale: 0.85 }}
+            whileTap={{ scale: 0.88 }}
             onClick={onToggleWishlist}
             aria-label="Add to wishlist"
             aria-pressed={wishlisted}
-            className="glass grid h-11 w-11 place-items-center rounded-full text-white transition-colors duration-300 hover:bg-white/25"
+            className="grid h-10 w-10 place-items-center rounded-full text-white/80 transition-colors duration-200 hover:bg-white/10 hover:text-white"
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={wishlisted ? 'on' : 'off'}
-                initial={{ scale: 0.5, opacity: 0 }}
+                initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.5, opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                exit={{ scale: 0.6, opacity: 0 }}
+                transition={{ duration: 0.16, ease: EASE }}
               >
-                <Heart className={`h-[17px] w-[17px] ${wishlisted ? 'fill-red-400 text-red-400' : ''}`} />
+                <Heart
+                  strokeWidth={1.8}
+                  className={`h-[18px] w-[18px] ${wishlisted ? 'fill-[#ff8a5c] text-[#ff8a5c]' : ''}`}
+                />
               </motion.span>
             </AnimatePresence>
           </motion.button>
@@ -113,22 +121,26 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
             onClick={() => setMenuOpen((o) => !o)}
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={menuOpen}
-            className="glass grid h-11 w-11 place-items-center rounded-full text-white transition-colors duration-300 hover:bg-white/25 lg:hidden"
+            className="grid h-10 w-10 place-items-center rounded-full text-white/80 transition duration-200 hover:bg-white/10 hover:text-white active:scale-90 lg:hidden"
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {menuOpen ? (
+              <X className="h-[19px] w-[19px]" strokeWidth={1.8} />
+            ) : (
+              <Menu className="h-[19px] w-[19px]" strokeWidth={1.8} />
+            )}
           </button>
         </div>
       </div>
 
-      {/* Mobile menu */}
+      {/* Mobile menu: same glass material as the rail, dropped below it. */}
       <AnimatePresence>
         {menuOpen && (
           <motion.nav
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            initial={{ opacity: 0, y: -8, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="mt-3 flex flex-col gap-1 rounded-2xl border border-white/20 bg-black/20 p-2 backdrop-blur-xl lg:hidden"
+            exit={{ opacity: 0, y: -8, scale: 0.985 }}
+            transition={{ duration: 0.24, ease: EASE }}
+            className="glass-nav mt-2 origin-top rounded-[26px] p-1.5 lg:hidden"
             aria-label="Mobile"
           >
             {TABS.map((tab, i) => (
@@ -136,11 +148,13 @@ export default function Navbar({ bagCount, wishlisted, onToggleWishlist }) {
                 key={tab.label}
                 to={tab.to}
                 onClick={() => setMenuOpen(false)}
-                className={`rounded-xl px-4 py-3 text-left text-xs font-bold tracking-[0.16em] transition-colors ${
-                  i === active ? 'bg-white/20 text-white' : 'text-white/75'
+                aria-current={i === active ? 'page' : undefined}
+                className={`flex items-center justify-between rounded-[20px] px-4 py-3.5 text-[15px] font-medium tracking-[-0.01em] transition-colors duration-200 ${
+                  i === active ? 'bg-white/[0.12] text-white' : 'text-white/70 active:bg-white/[0.08]'
                 }`}
               >
-                {tab.label.toUpperCase()}
+                {tab.label}
+                {i === active && <span className="h-1.5 w-1.5 rounded-full bg-[#ff9a5c]" />}
               </Link>
             ))}
           </motion.nav>
